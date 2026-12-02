@@ -1,13 +1,14 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { NavLink } from 'react-router-dom';
-import { House, Swords, Shield, Medal, Trophy, Search, MessageCircle, Users, Gift, ShoppingBag, Wallet, User, Settings, LogOut, Plus } from 'lucide-react';
+import { House, Zap, Swords, Shield, Medal, Trophy, Search, MessageCircle, Users, Gift, ShoppingBag, Wallet, User, Settings, LogOut, Plus } from 'lucide-react';
 import { logout } from '../redux/authSlice';
 import { openModal } from '../redux/uiSlice';
 import { azn, initial } from '../utils/money';
 
 export const TABS = [
   { id: 'home', label: 'Ana səhifə', short: 'Ana', Icon: House },
-  { id: 'duel', label: 'Döyüşlər', short: 'Döyüş', Icon: Swords },
+  { id: 'duel', label: 'Canlı duel', short: 'Duel', Icon: Zap },
+  { id: 'battles', label: 'Döyüşlər', short: 'Döyüş', Icon: Swords },
   { id: 'klans', label: 'Klanlar', short: 'Klanlar', Icon: Shield },
   { id: 'tournaments', label: 'Turnirlər', short: 'Turnir', Icon: Medal },
   { id: 'rank', label: 'Reytinq', short: 'Reytinq', Icon: Trophy },

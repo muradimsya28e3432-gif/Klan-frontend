@@ -1,6 +1,6 @@
 import { createSlice, isFulfilled, isRejected } from '@reduxjs/toolkit';
 
-// modal: null | createClan | topUp
+// modal: null | createClan | topUp | createBattle | createGroup
 const OK = {
   'clans/create/fulfilled': 'Klan yaradıldı',
   'clans/join/fulfilled': 'İstək göndərildi. Klan sahibinin cavabını gözləyin',
@@ -19,17 +19,34 @@ const OK = {
   'admin/reject/fulfilled': 'Çıxarış rədd edildi, pul qaytarıldı',
   'admin/withdraw/fulfilled': 'Gəlir çıxarıldı',
   'admin/endSeason/fulfilled': 'Mövsüm bitirildi, medallar verildi',
-  // YENİ
+  'admin/confirmBattle/fulfilled': 'Döyüş nəticəsi təsdiqləndi',
+  'admin/cancelBattle/fulfilled': 'Döyüş ləğv edildi',
+  'admin/battleScore/fulfilled': 'Xal yeniləndi',
+  'admin/resolveDispute/fulfilled': 'Etiraz bağlandı',
   'tournaments/join/fulfilled': 'Turnirə qoşuldunuz',
   'community/create/fulfilled': 'Paylaşım əlavə olundu',
   'shop/buy/fulfilled': 'Məhsul alındı',
   'shop/equip/fulfilled': 'Məhsul istifadəyə verildi',
+  // döyüşlər və klan profili
+  'battles/create/fulfilled': 'Döyüş yaradıldı',
+  'battles/join/fulfilled': 'Döyüşə qoşuldunuz',
+  'battles/dispute/fulfilled': 'Etiraz göndərildi, admin baxacaq',
+  'clanProfile/settings/fulfilled': 'Klan parametrləri yadda saxlanıldı',
+  'clanProfile/role/fulfilled': 'Rol dəyişdirildi',
+  'clanProfile/kick/fulfilled': 'Üzv klandan çıxarıldı',
+  'clanProfile/invite/fulfilled': 'Yeni dəvət kodu yaradıldı',
+  'clanProfile/joinByCode/fulfilled': 'Dəvət kodu qəbul olundu',
+  'clanProfile/postAnn/fulfilled': 'Elan yerləşdirildi',
+  'clanProfile/delAnn/fulfilled': 'Elan silindi',
+  'chat/createGroup/fulfilled': 'Qrup yaradıldı',
 };
-const CLOSE_MODAL = ['clans/create/fulfilled', 'wallet/devConfirm/fulfilled'];
+const CLOSE_MODAL = ['clans/create/fulfilled', 'wallet/devConfirm/fulfilled', 'chat/createGroup/fulfilled'];
 // arxa plan sorğularında xəta bildirişi göstərilmir
 const SILENT = [
   'auth/', 'progress/', 'friends/list', 'friends/incoming', 'clanHub/',
   'tournaments/list', 'community/list', 'community/comments', 'shop/list',
+  'battles/list', 'battles/one', 'clanProfile/profile', 'clanProfile/announcements', 'clanProfile/battles',
+  'admin/battles', 'admin/disputes',
 ];
 
 const message = (a) => {

@@ -7,6 +7,7 @@ import { api } from '../api/client';
 import ProgressCard from './ProgressCard';
 import FriendsPanel from './FriendsPanel';
 import { azn, fmtDate, initial } from '../utils/money';
+import ProfileSettings from './ProfileSettings';
 
 const TITLES = { followers: 'İzləyicilər', following: 'İzlədiklərim', gifts: 'Atılan Hədiyyələr' };
 
@@ -122,6 +123,7 @@ export default function ProfileTab() {
 
         <ProgressCard />
         <FriendsPanel />
+        <ProfileSettings />
 
         <div className="mt-5 card-balance flex flex-wrap items-center justify-between gap-4 text-left">
           <div className="flex items-center gap-4">

@@ -7,6 +7,11 @@ import { joinClan } from '../redux/clansSlice';
 import { sendFriendRequest, fetchFriends } from '../redux/friendsSlice';
 import { openPrivate } from '../redux/chatSlice';
 import { initial } from '../utils/money';
+import { Link } from 'react-router-dom'; // mövcud useNavigate import-u ilə birləşdirin
+import { Ban } from 'lucide-react';       // mövcud lucide siyahısına əlavə edin
+import { api } from '../api/client';
+import { showToast } from '../redux/uiSlice';
+
 
 const FILTERS = [['all', 'Hamısı'], ['users', 'İstifadəçilər'], ['clans', 'Klanlar']];
 
@@ -37,6 +42,11 @@ export default function SearchTab() {
   const run = () => { if (valid) dispatch(searchAll({ q: term, type: 'all' })); };
   const message = (u) => { dispatch(openPrivate({ id: u.id, username: u.username })); navigate('/duel'); };
   const join = async (id) => { await dispatch(joinClan(id)); run(); }; // qoşulandan sonra nəticələr təzələnir
+  const block = async (u) => {
+  if (!window.confirm(`${u.username} bloklansın?`)) return;
+  try { await api(`/users/${u.id}/block`, { method: 'POST' }); dispatch(showToast({ type: 'success', text: `${u.username} bloklandı` })); run(); }
+  catch (e) { dispatch(showToast({ type: 'error', text: e.message })); }
+};
 
   const allUsers = results ? results.users : [];
   const allClans = results ? results.clans : [];
@@ -119,6 +129,7 @@ export default function SearchTab() {
                           )}
                           <button onClick={() => dispatch(toggleFollow(u.id))}
                             className={`btn btn-sm !h-11 ${u.followed ? 'btn-secondary' : 'btn-primary'}`}>{u.followed ? <><UserCheck /> İzlənilir</> : <><UserPlus /> İzlə</>}</button>
+                            <button onClick={() => block(u)} aria-label="Blokla" className="btn btn-secondary btn-sm !h-11 !px-3"><Ban /></button>
                         </div>
                       )}
                     </div>

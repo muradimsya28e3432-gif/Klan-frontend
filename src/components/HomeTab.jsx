@@ -11,8 +11,7 @@ import { azn, initial } from '../utils/money';
 const MEDAL = ['🥇', '🥈', '🥉'];
 
 const LINKS = [
-  ['/duel', 'Döyüşlər', 'Canlı duelə qoşul'],
-  ['/tournaments', 'Turnirlər', 'Gündəlik və mövsümi yarışlar'],
+['/battles', 'Döyüşlər', '1v1, komanda və klan yarışları'],  ['/tournaments', 'Turnirlər', 'Gündəlik və mövsümi yarışlar'],
   ['/community', 'İcma', 'Paylaşımlar və şərhlər'],
   ['/shop', 'Mağaza', 'Avatar, çərçivə, nişan'],
 ];

@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Shield, Plus, Crown, Users, Clock, Loader2, LogOut } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Shield, Plus, Crown, Users, Clock, Loader2, LogOut, ArrowRight } from 'lucide-react';
 import { fetchClans, fetchMyRequests, joinClan, leaveClan } from '../redux/clansSlice';
 import { openModal } from '../redux/uiSlice';
 import ClanHubPanel from './ClanHubPanel';
+import JoinClanByCode from './JoinClanByCode';
 
 export default function ClansTab() {
   const dispatch = useDispatch();
@@ -31,25 +33,26 @@ export default function ClansTab() {
         )}
       </div>
 
+      {!myClan && <JoinClanByCode />}
       <ClanHubPanel />
 
       {loading && list.length === 0 && <Loader2 className="animate-spin text-tx3" />}
-      {!loading && list.length === 0 && <p className="text-sub">Hələ klan yoxdur.</p>}
+      {!loading && list.length === 0 && <p className="text-sub">Hələ klan yoxdur. İlk klanı siz yaradın.</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {list.map((c) => {
           const mine = myClan && myClan.id === c.id;
           return (
             <div key={c.id} className={`card card-hover ${mine ? 'card-glow' : ''}`}>
-              <div className="flex items-center gap-4 mb-5">
+              <Link to={`/klans/${c.id}`} className="flex items-center gap-4 mb-5 group">
                 <div className="w-[84px] h-[84px] rounded-2xl bg-violet/25 border border-violet/50 text-[#c9b6ff] font-extrabold text-[30px] flex items-center justify-center shrink-0">
                   {(c.name || '?').charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[22px] font-bold truncate">{c.name}</p>
-                  <p className="text-[14px] text-tx3">ID: {String(c.id).slice(-6)}</p>
+                  <p className="text-[22px] font-bold truncate group-hover:underline">{c.name}</p>
+                  <p className="text-[14px] text-tx3 inline-flex items-center gap-2">ID: {String(c.id).slice(-6)} <ArrowRight size={14} /> profil</p>
                 </div>
-              </div>
+              </Link>
 
               <p className="text-[16px] text-tx2 inline-flex flex-wrap items-center gap-x-5 gap-y-1 mb-5">
                 <span className="inline-flex items-center gap-2"><Crown size={20} className="text-warn" /> {c.leader || '—'}</span>

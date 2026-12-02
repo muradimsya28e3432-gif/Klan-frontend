@@ -7,6 +7,8 @@ import useRealtime from '../hooks/useRealtime';
 import usePaymentReturn from '../hooks/usePaymentReturn';
 import Header from '../components/Header';
 import CreateClanModal from '../components/CreateClanModal';
+import CreateBattleModal from '../components/CreateBattleModal';
+import CreateGroupModal from '../components/CreateGroupModal';
 import TopUpModal from '../components/TopUpModal';
 import ClanRequestAlert from '../components/ClanRequestAlert';
 
@@ -31,6 +33,8 @@ export default function Home() {
       </main>
 
       {modal === 'createClan' && <CreateClanModal />}
+      {modal === 'createBattle' && <CreateBattleModal />}
+      {modal === 'createGroup' && <CreateGroupModal />}
       {modal === 'topUp' && <TopUpModal />}
       <ClanRequestAlert />
 

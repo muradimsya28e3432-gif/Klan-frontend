@@ -8,6 +8,9 @@ import DuelPanel from './components/DuelPanel';
 import ChatPanel from './components/ChatPanel';
 import DuelHistory from './components/DuelHistory';
 import ClansTab from './components/ClansTab';
+import ClanProfile from './components/ClanProfile';
+import BattlesList from './components/BattlesList';
+import BattleDetail from './components/BattleDetail';
 import TournamentsTab from './components/TournamentsTab';
 import RankTab from './components/RankTab';
 import SearchTab from './components/SearchTab';
@@ -49,7 +52,10 @@ export default function App() {
             <Route index element={<Navigate to="/home" replace />} />
             <Route path="/home" element={<HomeTab />} />
             <Route path="/duel" element={<DuelPage />} />
+            <Route path="/battles" element={<BattlesList />} />
+            <Route path="/battles/:id" element={<BattleDetail />} />
             <Route path="/klans" element={<ClansTab />} />
+            <Route path="/klans/:id" element={<ClanProfile />} />
             <Route path="/tournaments" element={<TournamentsTab />} />
             <Route path="/rank" element={<RankTab />} />
             <Route path="/search" element={<SearchTab />} />
