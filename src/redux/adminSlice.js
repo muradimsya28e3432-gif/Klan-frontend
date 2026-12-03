@@ -3,23 +3,31 @@ import { api } from '../api/client';
 import { logout } from './authSlice';
 import { fetchDuel, duelUpdated } from './duelSlice';
 import { toQepik } from '../utils/money';
+import { qs } from '../utils/apiAction';
 
-// missing: backend-də endpoint hələ yoxdursa (404) true olur
+// Admin + moderator paneli. Yeni bölmələr (şikayətlər, klanlar, konfiqurasiya, audit, dəstək ...) birbaşa api() ilə işləyir,
+// burada yalnız bir neçə ekranın paylaşdığı vəziyyət saxlanılır.
 const initialState = {
-  stats: null, users: [], payouts: [], withdrawals: [], seasons: [],
-  battles: [], disputes: [], missing: { battles: false, disputes: false },
+  permissions: null, stats: null, users: [], payouts: [], withdrawals: [], seasons: [], battles: [], disputes: [],
 };
 
-// xətanı mesaj kimi qaytaran sarğı (uiSlice onu bildiriş kimi göstərir); status meta-da saxlanılır
+// xətanı mesaj kimi qaytaran sarğı (uiSlice onu bildiriş kimi göstərir)
 const wrap = (fn) => async (arg, thunk) => {
   try { return await fn(arg, thunk); } catch (e) { return thunk.rejectWithValue(e.message, { status: e.status }); }
 };
 
+// GET /admin/me -> { role, permissions: { 'users.view': true, finance: false, ... } }
+export const fetchAdminMe = createAsyncThunk('admin/me', wrap(() => api('/admin/me')));
+
 export const fetchAdminStats = createAsyncThunk('admin/stats', wrap(() => api('/admin/stats')));
 export const fetchWithdrawals = createAsyncThunk('admin/withdrawals', wrap(() => api('/admin/platform/withdrawals?limit=20')));
 
-export const fetchAdminUsers = createAsyncThunk('admin/users', wrap((q) => api(`/admin/users?limit=50${q ? `&q=${encodeURIComponent(q)}` : ''}`)));
-export const setBan = createAsyncThunk('admin/ban', wrap(({ id, banned }) => api(`/admin/users/${id}/${banned ? 'ban' : 'unban'}`, { method: 'POST' })));
+// q: ad, U-ID, daxili ID; role: user|moderator|admin; status: banned|muted|suspended
+export const fetchAdminUsers = createAsyncThunk('admin/users', wrap((f = {}) => {
+  const p = typeof f === 'string' ? { q: f } : f;
+  return api(`/admin/users${qs({ limit: 50, q: p.q, role: p.role, status: p.status })}`);
+}));
+export const setBan = createAsyncThunk('admin/ban', wrap(({ id, banned, reason }) => api(`/admin/users/${id}/${banned ? 'ban' : 'unban'}`, { method: 'POST', body: reason ? { reason } : {} })));
 
 export const adminCreateDuel = createAsyncThunk('admin/createDuel', wrap(async (body, { dispatch }) => {
   const r = await api('/admin/duels', { method: 'POST', body });
@@ -27,14 +35,17 @@ export const adminCreateDuel = createAsyncThunk('admin/createDuel', wrap(async (
   return r;
 }));
 
-export const adminFinishDuel = createAsyncThunk('admin/finishDuel', wrap(async (id, { dispatch }) => {
-  const r = await api(`/admin/duels/${id}/finish`, { method: 'POST' });
+// immediate: etiraz müddəti olmadan yekunlaşdır; void: ləğv et (hədiyyələr qaytarılır)
+export const adminFinishDuel = createAsyncThunk('admin/finishDuel', wrap(async (arg, { dispatch }) => {
+  const { id, immediate, void: isVoid, reason } = typeof arg === 'string' ? { id: arg } : arg;
+  const body = { ...(immediate ? { immediate: true } : {}), ...(isVoid ? { void: true } : {}), ...(reason ? { reason } : {}) };
+  const r = await api(`/admin/duels/${id}/finish`, { method: 'POST', body });
   dispatch(duelUpdated(r));
   dispatch(fetchAdminStats());
   return r;
 }));
 
-export const fetchAdminPayouts = createAsyncThunk('admin/payouts', wrap((status) => api(`/admin/payouts?limit=50${status ? `&status=${status}` : ''}`)));
+export const fetchAdminPayouts = createAsyncThunk('admin/payouts', wrap((status) => api(`/admin/payouts${qs({ limit: 50, status })}`)));
 
 export const approvePayout = createAsyncThunk('admin/approve', wrap(async ({ id, providerRef }, { dispatch }) => {
   const r = await api(`/admin/payouts/${id}/approve`, { method: 'POST', body: providerRef ? { providerRef } : {} });
@@ -54,7 +65,7 @@ export const platformWithdraw = createAsyncThunk('admin/withdraw', wrap(async ({
   return r;
 }));
 
-// mövsümlər
+// mövsümlər (yalnız admin)
 export const fetchSeasons = createAsyncThunk('admin/seasons', wrap(() => api('/admin/seasons')));
 export const endSeason = createAsyncThunk('admin/endSeason', wrap(async (_, { dispatch }) => {
   const r = await api('/admin/seasons/end', { method: 'POST' });
@@ -62,17 +73,18 @@ export const endSeason = createAsyncThunk('admin/endSeason', wrap(async (_, { di
   return r;
 }));
 
-// YENİ: döyüşlərin idarəsi
-export const fetchAdminBattles = createAsyncThunk('admin/battles', wrap((status) => api(`/admin/battles?limit=50${status ? `&status=${status}` : ''}`)));
-// winner: 0 | 1 | 'draw'
-export const confirmBattle = createAsyncThunk('admin/confirmBattle', wrap(({ id, winner }) => api(`/admin/battles/${id}/confirm`, { method: 'POST', body: { winner } })));
-export const cancelBattle = createAsyncThunk('admin/cancelBattle', wrap((id) => api(`/admin/battles/${id}/cancel`, { method: 'POST' })));
-export const adjustBattleScore = createAsyncThunk('admin/battleScore', wrap(({ id, team, delta }) => api(`/admin/battles/${id}/score`, { method: 'POST', body: { team, delta } })));
+// Döyüşlər: siyahı açıq endpointdən (status: active | review | finished), idarə /admin/duels/:id/finish ilə
+export const fetchAdminBattles = createAsyncThunk('admin/battles', wrap(({ status = 'active', kind = '' } = {}) => api(`/battles${qs({ status, kind, limit: 50 })}`)));
+export const finishBattle = createAsyncThunk('admin/finishBattle', wrap(({ id, immediate, void: isVoid, reason }) => api(`/admin/duels/${id}/finish`, {
+  method: 'POST', body: { ...(immediate ? { immediate: true } : {}), ...(isVoid ? { void: true } : {}), ...(reason ? { reason } : {}) },
+})));
 
-// YENİ: nəticəyə etirazlar
-export const fetchDisputes = createAsyncThunk('admin/disputes', wrap((status) => api(`/admin/disputes?limit=50${status ? `&status=${status}` : ''}`)));
-// valid: true = etiraz əsaslıdır, false = əsassızdır
-export const resolveDispute = createAsyncThunk('admin/resolveDispute', wrap(({ id, valid, note }) => api(`/admin/disputes/${id}/resolve`, { method: 'POST', body: { valid, ...(note ? { note } : {}) } })));
+// Nəticəyə etirazlar: status open | resolved
+export const fetchDisputes = createAsyncThunk('admin/disputes', wrap((status = 'open') => api(`/admin/disputes${qs({ status, limit: 50 })}`)));
+// action: uphold (ilkin nəticə qalır) | override (qalibi dəyiş: winner A|B|draw) | void (ləğv, hədiyyələr qaytarılır)
+export const resolveDispute = createAsyncThunk('admin/resolveDispute', wrap(({ duelId, action, winner, note }) => api(`/admin/battles/${duelId}/resolve`, {
+  method: 'POST', body: { action, ...(action === 'override' ? { winner } : {}), ...(note ? { note } : {}) },
+})));
 
 const slice = createSlice({
   name: 'admin',
@@ -80,27 +92,26 @@ const slice = createSlice({
   reducers: {},
   extraReducers: (b) => {
     b.addCase(logout, () => initialState)
+      .addCase(fetchAdminMe.fulfilled, (s, a) => { s.permissions = a.payload.permissions || {}; })
       .addCase(fetchAdminStats.fulfilled, (s, a) => { s.stats = a.payload; })
       .addCase(fetchWithdrawals.fulfilled, (s, a) => { s.withdrawals = a.payload; })
       .addCase(fetchAdminUsers.fulfilled, (s, a) => { s.users = a.payload; })
       .addCase(setBan.fulfilled, (s, a) => {
-        const u = s.users.find((x) => x._id === a.payload.id);
+        const u = s.users.find((x) => String(x._id) === String(a.payload.id));
         if (u) u.isBanned = a.payload.isBanned;
       })
       .addCase(fetchAdminPayouts.fulfilled, (s, a) => { s.payouts = a.payload; })
       .addCase(approvePayout.fulfilled, (s, a) => {
-        const p = s.payouts.find((x) => x._id === a.payload.id);
+        const p = s.payouts.find((x) => String(x._id) === String(a.payload.id));
         if (p) p.status = a.payload.status;
       })
       .addCase(rejectPayout.fulfilled, (s, a) => {
-        const p = s.payouts.find((x) => x._id === a.payload.id);
+        const p = s.payouts.find((x) => String(x._id) === String(a.payload.id));
         if (p) p.status = a.payload.status;
       })
       .addCase(fetchSeasons.fulfilled, (s, a) => { s.seasons = a.payload; })
-      .addCase(fetchAdminBattles.fulfilled, (s, a) => { s.battles = Array.isArray(a.payload) ? a.payload : []; s.missing.battles = false; })
-      .addCase(fetchAdminBattles.rejected, (s, a) => { if (a.meta.status === 404) s.missing.battles = true; })
-      .addCase(fetchDisputes.fulfilled, (s, a) => { s.disputes = Array.isArray(a.payload) ? a.payload : []; s.missing.disputes = false; })
-      .addCase(fetchDisputes.rejected, (s, a) => { if (a.meta.status === 404) s.missing.disputes = true; });
+      .addCase(fetchAdminBattles.fulfilled, (s, a) => { s.battles = Array.isArray(a.payload) ? a.payload : []; })
+      .addCase(fetchDisputes.fulfilled, (s, a) => { s.disputes = Array.isArray(a.payload) ? a.payload : []; });
   },
 });
 

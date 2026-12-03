@@ -1,6 +1,7 @@
 import { useSelector } from 'react-redux';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import AuthScreen from './components/AuthScreen';
+import VerifyEmail from './components/VerifyEmail';
 import Toast from './components/Toast';
 import Home from './Home/Home';
 import HomeTab from './components/HomeTab';
@@ -20,6 +21,8 @@ import GiftsTab from './components/GiftsTab';
 import ShopTab from './components/ShopTab';
 import WalletTab from './components/WalletTab';
 import ProfileTab from './components/ProfileTab';
+import UserProfile from './components/UserProfile';
+import SupportTab from './components/SupportTab';
 import AdminTab from './components/AdminTab';
 
 function DuelPage() {
@@ -34,15 +37,18 @@ function DuelPage() {
   );
 }
 
+// Admin panel: admin və moderator (bölmələr səlahiyyətə görə görünür)
 function AdminRoute() {
-  const role = useSelector((s) => s.auth.user && s.auth.user.role);
   const user = useSelector((s) => s.auth.user);
   if (!user) return null; // user hələ yüklənir
-  return role === 'admin' ? <AdminTab /> : <Navigate to="/home" replace />;
+  return user.role === 'admin' || user.role === 'moderator' ? <AdminTab /> : <Navigate to="/home" replace />;
 }
 
 export default function App() {
   const token = useSelector((s) => s.auth.token);
+  const { pathname } = useLocation();
+
+  if (pathname === '/verify-email') return <><VerifyEmail /><Toast /></>; // girişsiz də işləyir
 
   return (
     <>
@@ -65,6 +71,8 @@ export default function App() {
             <Route path="/shop" element={<ShopTab />} />
             <Route path="/wallet" element={<WalletTab />} />
             <Route path="/profile" element={<ProfileTab />} />
+            <Route path="/users/:id" element={<UserProfile />} />
+            <Route path="/support" element={<SupportTab />} />
             <Route path="/admin" element={<AdminRoute />} />
             <Route path="*" element={<Navigate to="/home" replace />} />
           </Route>

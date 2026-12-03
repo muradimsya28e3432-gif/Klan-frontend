@@ -1,89 +1,43 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { Hourglass, Loader2 } from 'lucide-react';
-import { fetchAdminBattles, confirmBattle, cancelBattle, adjustBattleScore } from '../redux/adminSlice';
-import { showToast } from '../redux/uiSlice';
-import { FORMATS, STATUS, winnerText } from '../utils/battle';
-import { fmtDate } from '../utils/money';
+import { Loader2, Swords } from 'lucide-react';
+import { fetchAdminBattles, finishBattle } from '../redux/adminSlice';
+import { FORMATS, KINDS, LIST_STATUS, STATUS, winnerText } from '../utils/battle';
+import { azn, fmtDate } from '../utils/money';
+import Empty from './Empty';
 
-const FILTERS = [['', 'Hamısı'], ['upcoming', 'Tezliklə'], ['active', 'Canlı'], ['finished', 'Bitib'], ['disputed', 'Mübahisədə']];
-const err = (dispatch, text) => dispatch(showToast({ type: 'error', text }));
-
+// Döyüşlərin idarəsi (PDF §9): dayandırma / ləğv, nəticənin dərhal yekunlaşdırılması. Etirazlar — "Etirazlar" bölməsində
 function BattleRow({ b, reload }) {
   const dispatch = useDispatch();
-  const teams = b.teams || [];
-  const [winner, setWinner] = useState(typeof b.winner === 'number' ? String(b.winner) : b.winner === 'draw' ? 'draw' : '');
-  const [delta, setDelta] = useState({});
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [label, cls] = STATUS[b.status] || [b.status, 'badge-neutral'];
-
-  const run = async (action) => {
+  const run = async (opts, q) => {
+    if (q && !window.confirm(q)) return;
     setBusy(true);
-    const r = await dispatch(action);
+    const r = await dispatch(finishBattle({ id: b.id, ...opts, reason: reason.trim() }));
     setBusy(false);
     if (r.meta.requestStatus === 'fulfilled') reload();
   };
 
-  const confirm = () => {
-    if (winner === '') return err(dispatch, 'Əvvəl qalibi seçin');
-    return run(confirmBattle({ id: b.id, winner: winner === 'draw' ? 'draw' : Number(winner) }));
-  };
-  const cancel = () => { if (window.confirm('Döyüş ləğv edilsin?')) run(cancelBattle(b.id)); };
-  const adjust = async (i) => {
-    const d = parseInt(delta[i], 10);
-    if (!Number.isFinite(d) || d === 0) return err(dispatch, 'Xal dəyişikliyini yazın (məs: 5 və ya -3)');
-    await run(adjustBattleScore({ id: b.id, team: i, delta: d }));
-    return setDelta((x) => ({ ...x, [i]: '' }));
-  };
-
-  const canConfirm = b.status !== 'upcoming' && !b.confirmed;
-  const canCancel = b.status !== 'finished';
-
   return (
-    <div className="card card-hover !p-5 space-y-4">
+    <div className="card !p-5 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[12px] text-pink font-bold">{FORMATS[b.format] || b.format}</p>
-          <Link to={`/battles/${b.id}`} className="text-[18px] font-bold hover:underline break-words">{b.title}</Link>
-          <p className="text-[12px] text-tx3 mt-0.5">{b.startsAt ? fmtDate(b.startsAt) : '—'} → {b.endsAt ? fmtDate(b.endsAt) : '—'}</p>
+          <p className="text-[12px] text-pink font-bold">{FORMATS[b.format] || b.format}{b.tournament ? ' · turnir matçı' : ''}</p>
+          <Link to={`/battles/${b.id}`} className="text-[17px] font-bold hover:underline">{b.nameA} {azn(b.scoreA)} : {azn(b.scoreB)} {b.nameB}</Link>
+          <p className="text-[12px] text-tx3">{b.startedAt ? fmtDate(b.startedAt) : '—'} → {b.endsAt ? fmtDate(b.endsAt) : 'admin bitirir'}{b.review && b.review.disputes ? ` · ${b.review.disputes} etiraz` : ''}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {b.confirmed && <span className="badge badge-ok">Təsdiqlənib</span>}
-          <span className={`badge ${cls}`}>{label}</span>
-        </div>
+        <span className={`badge ${cls}`}>{label}</span>
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {teams.map((t, i) => (
-          <div key={`${t.name}-${i}`} className="row-item space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className={`font-bold truncate ${i % 2 ? 'text-[#9b6cff]' : 'text-pink'}`}>{t.name}</span>
-              <span className="text-[20px] font-extrabold">{t.score}</span>
-            </div>
-            <div className="flex gap-2">
-              <input value={delta[i] || ''} onChange={(e) => setDelta((x) => ({ ...x, [i]: e.target.value }))} inputMode="numeric" placeholder="±xal" className="input !h-10 !text-[14px]" />
-              <button disabled={busy} onClick={() => adjust(i)} className="btn btn-secondary btn-sm shrink-0">Tətbiq et</button>
-            </div>
-          </div>
-        ))}
-      </div>
-
       {winnerText(b) && <p className="text-[14px] font-semibold text-mint">{winnerText(b)}</p>}
-
-      {(canConfirm || canCancel) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {canConfirm && (
-            <>
-              <select value={winner} onChange={(e) => setWinner(e.target.value)} className="input !h-11 !w-auto min-w-[180px]">
-                <option value="">Qalibi seçin</option>
-                {teams.map((t, i) => <option key={i} value={String(i)}>{t.name}</option>)}
-                <option value="draw">Bərabərlik</option>
-              </select>
-              <button disabled={busy} onClick={confirm} className="btn btn-green">{busy && <Loader2 className="animate-spin" />} Nəticəni təsdiqlə</button>
-            </>
-          )}
-          {canCancel && <button disabled={busy} onClick={cancel} className="btn btn-danger">Ləğv et</button>}
+      {['active', 'review', 'disputed', 'settling'].includes(b.status) && (
+        <div className="flex flex-wrap gap-2">
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Səbəb (audit jurnalı üçün)" className="input !h-10 flex-1 min-w-[180px] !text-[13px]" />
+          {b.status === 'active' && <button disabled={busy} onClick={() => run({}, 'Döyüş indi bitirilsin? Nəticə etiraz müddətinə keçəcək.')} className="btn btn-secondary btn-sm">{busy && <Loader2 className="animate-spin" />} Bitir</button>}
+          {['active', 'review'].includes(b.status) && <button disabled={busy} onClick={() => run({ immediate: true }, 'Etiraz müddəti olmadan dərhal yekunlaşdırılsın?')} className="btn btn-green btn-sm">Dərhal yekunlaşdır</button>}
+          <button disabled={busy} onClick={() => run({ void: true }, 'Döyüş ləğv edilsin? Bütün hədiyyələr göndərənlərə qaytarılacaq.')} className="btn btn-danger btn-sm">Ləğv et</button>
         </div>
       )}
     </div>
@@ -92,33 +46,20 @@ function BattleRow({ b, reload }) {
 
 export default function AdminBattles() {
   const dispatch = useDispatch();
-  const { battles, missing } = useSelector((s) => s.admin);
-  const [status, setStatus] = useState('');
-
-  useEffect(() => { dispatch(fetchAdminBattles(status)); }, [dispatch, status]);
-  const reload = () => dispatch(fetchAdminBattles(status));
-
-  if (missing.battles) {
-    return (
-      <div className="card text-center py-12">
-        <Hourglass size={56} className="mx-auto text-violet mb-4" />
-        <p className="title-card">Döyüş idarəsi tezliklə aktiv olacaq</p>
-        <p className="text-sub mt-1">Server tərəfi hələ hazır deyil.</p>
-      </div>
-    );
-  }
+  const battles = useSelector((s) => s.admin.battles);
+  const [status, setStatus] = useState('active');
+  const [kind, setKind] = useState('');
+  const [loading, setLoading] = useState(false);
+  const reload = () => { setLoading(true); dispatch(fetchAdminBattles({ status, kind })).finally(() => setLoading(false)); };
+  useEffect(reload, [dispatch, status, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 mb-5">
-        {FILTERS.map(([v, l]) => (
-          <button key={l} onClick={() => setStatus(v)} className={`pill ${status === v ? 'pill-on' : ''}`}>{l}</button>
-        ))}
-      </div>
-      <div className="space-y-4">
-        {battles.map((b) => <BattleRow key={`${b.id}-${b.status}-${b.confirmed}`} b={b} reload={reload} />)}
-        {battles.length === 0 && <p className="text-[14px] text-tx3">Döyüş yoxdur.</p>}
-      </div>
+      <div className="flex flex-wrap gap-2 mb-3">{LIST_STATUS.map(([v, l]) => <button key={v} onClick={() => setStatus(v)} className={`pill ${status === v ? 'pill-on' : ''}`}>{l}</button>)}</div>
+      <div className="flex flex-wrap gap-2 mb-5">{KINDS.map(([v, l]) => <button key={l} onClick={() => setKind(v)} className={`pill !h-9 !text-[13px] ${kind === v ? 'pill-on' : ''}`}>{l}</button>)}{loading && <Loader2 className="animate-spin text-tx3" />}</div>
+      {battles.length === 0 && !loading ? <Empty Icon={Swords} title="Döyüş yoxdur" /> : (
+        <div className="space-y-4">{battles.map((b) => <BattleRow key={`${b.id}-${b.status}`} b={b} reload={reload} />)}</div>
+      )}
     </div>
   );
 }

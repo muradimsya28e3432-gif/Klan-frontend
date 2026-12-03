@@ -15,9 +15,10 @@ import community from '../redux/communitySlice';
 import shop from '../redux/shopSlice';
 import battles from '../redux/battlesSlice';
 import clanProfile from '../redux/clanProfileSlice';
+import notifications from '../redux/notificationsSlice'; // YENİ: bildiriş mərkəzi
 
 export const store = configureStore({
-  reducer: { auth, wallet, duel, chat, clans, users, admin, ui, clanHub, friends, progress, tournaments, community, shop, battles, clanProfile },
+  reducer: { auth, wallet, duel, chat, clans, users, admin, ui, clanHub, friends, progress, tournaments, community, shop, battles, clanProfile, notifications },
 });
 
 // Token dəyişən kimi sinxron olaraq localStorage-ə yazılır (komponent effektlərindən əvvəl)

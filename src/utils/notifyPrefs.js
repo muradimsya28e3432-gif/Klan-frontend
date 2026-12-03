@@ -1,20 +1,14 @@
-// Bildiriş kateqoriyaları (PDF §10): hər biri ayrıca açılıb-bağlana bilir. Standart: hamısı açıq
-const KEY = 'notifyPrefs';
-
+// Bildiriş kateqoriyaları (PDF §8, §10) — backend /api/notifications/settings ilə eyni açarlar.
+// Parametrlər artıq SERVERDƏ saxlanılır (bütün cihazlarda eynidir); burada yalnız adlar və izahlar var.
 export const CATEGORIES = [
-  ['messages', 'Mesajlar', 'Şəxsi mesaj gələndə bildiriş göstər'],
-  ['invites', 'Dəvət və istəklər', 'Dostluq və klan istəkləri'],
-  ['battles', 'Döyüşlər', 'Döyüş nəticələri'],
+  ['message', 'Mesajlar', 'Şəxsi mesajlar'],
+  ['invite', 'Dəvətlər', 'Dostluq və klan istəkləri'],
+  ['battle', 'Döyüşlər', 'Çağırışlar, nəticələr, turnir matçları'],
+  ['gift', 'Hədiyyələr', 'Sizə göndərilən hədiyyələr'],
+  ['transaction', 'Əməliyyatlar', 'Balans artırma, çıxarış, mükafat'],
+  ['social', 'Sosial', 'İzləyici, reaksiya, şərh'],
+  ['system', 'Sistem', 'Nailiyyət, səviyyə, dəstək cavabı'],
+  ['security', 'Təhlükəsizlik', 'Həmişə açıqdır (söndürülə bilməz)'],
 ];
-
-const read = () => {
-  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
-};
-
-export const isOn = (cat) => read()[cat] !== false;
-export const getPrefs = () => Object.fromEntries(CATEGORIES.map(([k]) => [k, isOn(k)]));
-export const setPref = (cat, value) => {
-  const p = read();
-  p[cat] = Boolean(value);
-  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* yer yoxdursa keçirik */ }
-};
+export const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map(([k, l]) => [k, l]));
+export const ALWAYS_ON = ['security'];

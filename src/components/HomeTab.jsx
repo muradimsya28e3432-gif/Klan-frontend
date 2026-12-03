@@ -1,20 +1,14 @@
-import { useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { House, Wallet, Star, Trophy, Bell, Swords, ArrowRight, Heart, Shield, Crown } from 'lucide-react';
-import { fetchDuel } from '../redux/duelSlice';
-import { fetchProgress, fetchSeason, fetchUserBoard } from '../redux/progressSlice';
-import { fetchFriendRequests } from '../redux/friendsSlice';
-import { fetchIncoming } from '../redux/clansSlice';
-import { azn, initial } from '../utils/money';
+import { House, Wallet, Star, Trophy, Bell, Swords, ArrowRight, Heart, Shield, Crown, Newspaper, Medal, MapPin, Users } from 'lucide-react';
+import useApi from '../hooks/useApi';
+import { azn, fmtDate } from '../utils/money';
+import { FORMATS } from '../utils/battle';
+import Avatar from './Avatar';
+import Empty from './Empty';
 
 const MEDAL = ['🥇', '🥈', '🥉'];
-
-const LINKS = [
-['/battles', 'Döyüşlər', '1v1, komanda və klan yarışları'],  ['/tournaments', 'Turnirlər', 'Gündəlik və mövsümi yarışlar'],
-  ['/community', 'İcma', 'Paylaşımlar və şərhlər'],
-  ['/shop', 'Mağaza', 'Avatar, çərçivə, nişan'],
-];
+const NEWS_CAT = { update: 'Yenilik', event: 'Tədbir', tournament: 'Turnir', maintenance: 'Texniki iş', other: 'Digər' };
 
 function Stat({ Icon, label, value, tint, color = 'text-white' }) {
   return (
@@ -28,81 +22,83 @@ function Stat({ Icon, label, value, tint, color = 'text-white' }) {
   );
 }
 
+// Ana səhifə (PDF §2): yeniliklər, aktiv yarışlar, bildirişlər və ümumi göstəricilər — backend GET /api/home (bir sorğu)
 export default function HomeTab() {
-  const dispatch = useDispatch();
   const username = useSelector((s) => s.auth.user && s.auth.user.username);
   const balance = useSelector((s) => s.wallet.balance);
-  const duel = useSelector((s) => s.duel.duel);
-  const { me, season, users, missing } = useSelector((s) => s.progress);
-  const friendReq = useSelector((s) => s.friends.incoming);
-  const clanReq = useSelector((s) => s.clans.incoming);
+  const unread = useSelector((s) => s.notifications.unread);
+  const { data: h, loading, error, reload } = useApi('/home');
 
-  useEffect(() => {
-    dispatch(fetchDuel());
-    dispatch(fetchProgress());
-    dispatch(fetchSeason());
-    dispatch(fetchUserBoard('season'));
-    dispatch(fetchFriendRequests());
-    dispatch(fetchIncoming());
-  }, [dispatch]);
-
-  const level = (me && me.level) || 1;
-  const seasonPoints = (me && (me.seasonPoints ?? me.seasonScore)) || 0;
-  const seasonRank = me && (me.seasonRank ?? me.rank);
-  const active = season && (season.active || season.current);
-  const live = duel && duel.status === 'active';
-
-  const notices = [];
-  if (friendReq.length) notices.push({ to: '/profile', Icon: Heart, text: `${friendReq.length} yeni dostluq istəyi` });
-  if (clanReq.length) notices.push({ to: '/klans', Icon: Shield, text: `${clanReq.length} klan qoşulma istəyi` });
+  if (loading && !h) return <div className="page-wrap max-w-[1100px] flex-grow"><Empty loading /></div>;
+  if (error && !h) return <div className="page-wrap max-w-[1100px] flex-grow"><Empty error={error} onRetry={reload} /></div>;
+  const me = h.me || {};
+  const n = h.notifications || {};
+  const notices = [
+    n.battleInvites && { to: '/battles', Icon: Swords, text: `${n.battleInvites} döyüş çağırışı` },
+    n.friendRequests && { to: '/profile', Icon: Heart, text: `${n.friendRequests} dostluq istəyi` },
+    n.clanRequests && { to: '/klans', Icon: Shield, text: `${n.clanRequests} klan müraciəti` },
+  ].filter(Boolean);
+  const pct = me.nextLevelXp > me.currentLevelXp ? Math.min(100, ((me.xp - me.currentLevelXp) / (me.nextLevelXp - me.currentLevelXp)) * 100) : 0;
+  const duel = h.activeDuel;
 
   return (
     <div className="page-wrap max-w-[1100px] flex-grow space-y-5">
-      <div className="flex items-center gap-4">
-        <div className="icon-tile"><House size={28} /></div>
-        <div>
-          <h2 className="title-page">Xoş gəldin, <span className="text-pink">{username || 'oyunçu'}</span></h2>
-          <p className="text-sub mt-1">Yeniliklər, aktiv yarışlar və göstəricilər.</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="icon-tile"><House size={28} /></div>
+          <div>
+            <h2 className="title-page">Xoş gəldin, <span className="text-pink">{username || 'oyunçu'}</span></h2>
+            <p className="text-sub mt-1">Mövsüm {h.season.number} · {h.stats.totalUsers} oyunçu</p>
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Stat Icon={Wallet} label="Balans" value={azn(balance)} color="text-mint" tint="bg-mint/15 text-mint" />
-        <Stat Icon={Star} label="Səviyyə" value={level} tint="bg-warn/15 text-warn" />
-        <Stat Icon={Trophy} label="Mövsüm xalı" value={seasonPoints} tint="bg-cyan/15 text-cyan" />
-        <Stat Icon={Crown} label="Mövsümdə yerim" value={seasonRank ? `#${seasonRank}` : '—'} color="text-pink" tint="bg-pink/15 text-pink" />
+        <Stat Icon={Wallet} label="Real balans" value={azn(balance)} color="text-mint" tint="bg-mint/15 text-mint" />
+        <Stat Icon={Star} label={`Səviyyə ${me.level}`} value={`${me.xp} XP`} tint="bg-warn/15 text-warn" />
+        <Stat Icon={Trophy} label="Mövsüm xalı" value={`${me.seasonPoints} (#${me.seasonRank})`} tint="bg-cyan/15 text-cyan" />
+        <Stat Icon={Crown} label="Reytinq · seriya" value={`${me.rating} · ${me.winStreak}🔥`} color="text-pink" tint="bg-pink/15 text-pink" />
       </div>
-
-      {active && (
-        <div className="card-balance flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[13px] text-tx2">Aktiv mövsüm</p>
-            <p className="text-[22px] font-extrabold">{active.name || 'Mövsüm'}</p>
-          </div>
-          <Link to="/rank" className="btn btn-secondary btn-sm">Reytinqə bax <ArrowRight /></Link>
-        </div>
-      )}
+      <div className="h-2 rounded-full bg-field overflow-hidden -mt-2" title={`${me.xp} / ${me.nextLevelXp} XP`}><div className="h-full bg-gradient-to-r from-pink to-violet" style={{ width: `${pct}%` }} /></div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="card card-glow">
-          <h3 className="title-card inline-flex items-center gap-2 mb-4"><Swords size={20} className="text-pink" /> Aktiv yarış</h3>
-          {live ? (
-            <>
-              <p className="text-[18px] font-bold mb-1"><span className="text-pink">{duel.nameA}</span> <span className="text-tx3">vs</span> <span className="text-[#9b6cff]">{duel.nameB}</span></p>
-              <p className="text-[14px] text-tx2 mb-4">{azn(duel.scoreA)} / {azn(duel.scoreB)} · Fond: <strong className="text-mint">{azn(duel.pool)}</strong></p>
-              <Link to="/duel" className="btn btn-primary w-full sm:w-auto">Duelə qoşul <ArrowRight /></Link>
-            </>
-          ) : <p className="text-[14px] text-tx3">Hazırda aktiv duel yoxdur. Yeni duel başlayanda burada görünəcək.</p>}
+          <h3 className="title-card inline-flex items-center gap-2 mb-4"><Swords size={20} className="text-pink" /> Aktiv yarışlar</h3>
+          {duel && duel.status === 'active' && (
+            <Link to="/duel" className="row-item block mb-2.5 hover:border-line2">
+              <p className="text-[12px] text-pink font-bold">Şəhər vs şəhər · canlı</p>
+              <p className="text-[16px] font-bold"><span className="text-pink">{duel.nameA}</span> {azn(duel.scoreA)} : {azn(duel.scoreB)} <span className="text-[#9b6cff]">{duel.nameB}</span></p>
+            </Link>
+          )}
+          {[...h.myBattles, ...h.liveBattles.filter((b) => !h.myBattles.some((m) => m.id === b.id))].slice(0, 4).map((b) => (
+            <Link key={b.id} to={`/battles/${b.id}`} className="row-item block mb-2.5 hover:border-line2">
+              <p className="text-[12px] text-tx3">{FORMATS[b.format] || b.format}{h.myBattles.some((m) => m.id === b.id) ? ' · sizin döyüş' : ''}</p>
+              <p className="text-[15px] font-bold">{b.nameA} {azn(b.scoreA)} : {azn(b.scoreB)} {b.nameB}</p>
+            </Link>
+          ))}
+          {!(duel && duel.status === 'active') && h.liveBattles.length === 0 && h.myBattles.length === 0 && (
+            <p className="text-[14px] text-tx3 mb-3">Hazırda canlı döyüş yoxdur. Birini çağırın!</p>
+          )}
+          <Link to="/battles" className="btn btn-primary btn-sm mt-1">Döyüşlər <ArrowRight /></Link>
         </div>
 
         <div className="card">
-          <h3 className="title-card inline-flex items-center gap-2 mb-4"><Bell size={20} className="text-warn" /> Bildirişlər</h3>
-          {notices.length === 0 ? <p className="text-[14px] text-tx3">Yeni bildiriş yoxdur.</p> : (
+          <h3 className="title-card inline-flex items-center gap-2 mb-4"><Bell size={20} className="text-warn" /> Bildirişlər {unread > 0 && <span className="badge badge-bad">{unread} oxunmamış</span>}</h3>
+          {notices.length === 0 ? <p className="text-[14px] text-tx3">Gözləyən istək və ya çağırış yoxdur. Bütün bildirişlər yuxarıdakı zəng ikonundadır.</p> : (
             <div className="space-y-2.5">
-              {notices.map((n) => (
-                <Link key={n.to} to={n.to} className="row-item flex items-center justify-between gap-3 text-[14px] hover:border-line2 transition">
-                  <span className="inline-flex items-center gap-2"><n.Icon size={16} className="text-pink" /> {n.text}</span>
-                  <ArrowRight size={16} className="text-tx3" />
+              {notices.map((x) => (
+                <Link key={x.to} to={x.to} className="row-item flex items-center justify-between gap-3 text-[14px] hover:border-line2 transition">
+                  <span className="inline-flex items-center gap-2"><x.Icon size={16} className="text-pink" /> {x.text}</span><ArrowRight size={16} className="text-tx3" />
+                </Link>
+              ))}
+            </div>
+          )}
+          {h.tournaments.length > 0 && (
+            <div className="mt-5">
+              <p className="text-[14px] font-bold inline-flex items-center gap-2 mb-2"><Medal size={16} className="text-warn" /> Turnirlər</p>
+              {h.tournaments.map((t) => (
+                <Link key={t.id} to="/tournaments" className="row-item flex justify-between gap-2 mb-2 text-[13px] hover:border-line2">
+                  <span className="font-semibold truncate">{t.name}</span><span className="text-tx3 shrink-0">{t.participantCount}/{t.size} · {t.status === 'registration' ? 'qeydiyyat' : `${t.currentRound}-ci raund`}</span>
                 </Link>
               ))}
             </div>
@@ -110,32 +106,40 @@ export default function HomeTab() {
         </div>
       </div>
 
-      <div className="card">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="title-card inline-flex items-center gap-2"><Trophy size={20} className="text-warn" /> Mövsümün ən yaxşıları</h3>
-          <Link to="/rank" className="text-[13px] text-pink font-semibold hover:brightness-125">Hamısı</Link>
-        </div>
-        {missing.users || users.length === 0 ? <p className="text-[14px] text-tx3">Reytinq hələ boşdur.</p> : (
-          <div className="space-y-2.5">
-            {users.slice(0, 3).map((u, i) => (
-              <div key={u.id} className="row-item flex items-center gap-3">
-                <span className="w-8 text-center text-[18px]">{MEDAL[i]}</span>
-                <div className="w-10 h-10 rounded-full bg-pink border-2 border-pink2 font-bold flex items-center justify-center shrink-0">{initial(u.username)}</div>
-                <p className="flex-1 min-w-0 text-[15px] font-bold truncate">{u.username}</p>
-                <span className="font-extrabold text-mint">{u.seasonPoints ?? u.points ?? u.xp ?? 0}</span>
+      {h.news.length > 0 && (
+        <div className="card">
+          <h3 className="title-card inline-flex items-center gap-2 mb-4"><Newspaper size={20} className="text-cyan" /> Yeniliklər</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {h.news.map((x) => (
+              <div key={x.id} className="card-inner !p-4">
+                <p className="text-[11px] text-pink font-bold">{x.pinned ? '📌 ' : ''}{NEWS_CAT[x.category] || ''} · {fmtDate(x.publishedAt)}</p>
+                <p className="text-[15px] font-bold mt-1">{x.title}</p>
+                <p className="text-[13px] text-tx2 mt-1 line-clamp-3 whitespace-pre-wrap">{x.excerpt}</p>
               </div>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {LINKS.map(([to, title, sub]) => (
-          <Link key={to} to={to} className="card card-hover !p-4">
-            <p className="text-[16px] font-bold">{title}</p>
-            <p className="text-[13px] text-tx3 mt-1">{sub}</p>
-          </Link>
-        ))}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="card">
+          <div className="flex justify-between mb-3"><h3 className="title-card inline-flex items-center gap-2"><Users size={18} className="text-warn" /> Oyunçular</h3><Link to="/rank" className="text-[13px] text-pink">Hamısı</Link></div>
+          {h.topPlayers.length === 0 ? <p className="text-[13px] text-tx3">Hələ boşdur.</p> : h.topPlayers.map((u, i) => (
+            <Link key={u.id} to={`/users/${u.id}`} className="row-item flex items-center gap-2 mb-2 hover:border-line2"><span>{MEDAL[i]}</span><Avatar name={u.username} size={30} /><span className="flex-1 truncate text-[14px] font-bold">{u.username}</span><span className="text-mint font-bold text-[13px]">{u.points}</span></Link>
+          ))}
+        </div>
+        <div className="card">
+          <div className="flex justify-between mb-3"><h3 className="title-card inline-flex items-center gap-2"><Shield size={18} className="text-pink" /> Klanlar</h3><Link to="/rank" className="text-[13px] text-pink">Hamısı</Link></div>
+          {h.topClans.length === 0 ? <p className="text-[13px] text-tx3">Hələ boşdur.</p> : h.topClans.map((c, i) => (
+            <Link key={c.id} to={`/klans/${c.id}`} className="row-item flex items-center gap-2 mb-2 hover:border-line2"><span>{MEDAL[i]}</span><Avatar name={c.name} size={30} square /><span className="flex-1 truncate text-[14px] font-bold">{c.name}</span><span className="text-mint font-bold text-[13px]">{c.points}</span></Link>
+          ))}
+        </div>
+        <div className="card">
+          <div className="flex justify-between mb-3"><h3 className="title-card inline-flex items-center gap-2"><MapPin size={18} className="text-cyan" /> Şəhərlər</h3><Link to="/rank" className="text-[13px] text-pink">Hamısı</Link></div>
+          {h.topCities.length === 0 ? <p className="text-[13px] text-tx3">Hələ şəhər dueli bitməyib.</p> : h.topCities.map((c, i) => (
+            <div key={c.name} className="row-item flex items-center gap-2 mb-2"><span>{MEDAL[i]}</span><span className="flex-1 truncate text-[14px] font-bold">{c.name}</span><span className="text-mint font-bold text-[13px]">{c.wins} qələbə</span></div>
+          ))}
+        </div>
       </div>
     </div>
   );

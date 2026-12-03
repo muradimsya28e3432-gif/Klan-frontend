@@ -1,135 +1,133 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Trophy, Users, Shield, Crown, Loader2, CalendarClock, Hourglass } from 'lucide-react';
-import { fetchUserBoard, fetchClanBoard, fetchSeason } from '../redux/progressSlice';
-import { fmtDate, initial } from '../utils/money';
+import { Link } from 'react-router-dom';
+import { Trophy, Users, Shield, Crown, MapPin, UsersRound, Swords, Archive } from 'lucide-react';
+import { fetchSeason } from '../redux/progressSlice';
+import { openModal } from '../redux/uiSlice';
+import useApi from '../hooks/useApi';
+import { azn, fmtDate } from '../utils/money';
+import Avatar from './Avatar';
+import Empty from './Empty';
 
-const VIEWS = [['users', 'Oyunçular'], ['clans', 'Klanlar']];
-const SORTS = [['season', 'Mövsüm'], ['xp', 'Ümumi XP']];
+// PDF §6: fərdi, klan, komanda, şəhər reytinqi — ayrı-ayrı; gündəlik / həftəlik / aylıq / mövsümi cədvəllər
+const VIEWS = [['users', 'Oyunçular', Users], ['clans', 'Klanlar', Shield], ['teams', 'Komandalar', UsersRound], ['cities', 'Şəhərlər', MapPin], ['seasons', 'Mövsüm arxivi', Archive]];
+const PERIODS = [['all', 'Ümumi'], ['day', 'Gündəlik'], ['week', 'Həftəlik'], ['month', 'Aylıq']];
+const SORTS = {
+  users: [['season', 'Mövsüm xalı'], ['rating', 'Reytinq (Elo)'], ['level', 'XP'], ['battles', 'Qələbələr'], ['streak', 'Ən uzun seriya'], ['gifted', 'Dəstək']],
+  clans: [['season', 'Mövsüm xalı'], ['total', 'Ümumi xal'], ['rating', 'Reytinq'], ['streak', 'Seriya'], ['fund', 'Klan fondu']],
+  teams: [['rating', 'Reytinq'], ['wins', 'Qələbələr']],
+  cities: [['wins', 'Qələbələr'], ['points', 'Toplanan xal'], ['players', 'Oyunçu sayı'], ['season', 'Mövsüm xalı']],
+};
 const MEDAL = ['🥇', '🥈', '🥉'];
+const fmtVal = (by, v) => (['gifted', 'fund', 'points'].includes(by) ? azn(v) : v);
 
 function Place({ i }) {
-  return (
-    <span className="w-9 text-center text-[18px] font-extrabold shrink-0">
-      {i < 3 ? MEDAL[i] : <span className="text-[15px] text-tx3">{i + 1}</span>}
-    </span>
-  );
+  return <span className="w-9 text-center text-[18px] font-extrabold shrink-0">{i < 3 ? MEDAL[i] : <span className="text-[15px] text-tx3">{i + 1}</span>}</span>;
 }
 
-// Backend-də reytinq endpointi hələ aktiv deyilsə (404) göstərilir
-function Soon() {
-  return (
-    <div className="card text-center py-12">
-      <Hourglass size={56} className="mx-auto text-violet mb-4" />
-      <p className="title-card">Reytinq tezliklə aktiv olacaq</p>
-      <p className="text-sub mt-1">Server tərəfi hələ hazır deyil. Bir az sonra yenidən yoxlayın.</p>
-    </div>
-  );
+function pathOf(view, by, period) {
+  if (view === 'seasons') return '/progress/seasons?limit=20';
+  if (period !== 'all') {
+    if (view === 'cities') return `/progress/leaderboard/cities?period=${period}&by=${['wins', 'points'].includes(by) ? by : 'wins'}&limit=50`;
+    return `/progress/leaderboard/period?type=${view === 'users' ? 'user' : view === 'clans' ? 'clan' : 'team'}&period=${period}&limit=50`;
+  }
+  return `/progress/leaderboard/${view}?by=${by}&limit=50`;
 }
 
 export default function RankTab() {
   const dispatch = useDispatch();
-  const { users, clans, season, by, missing } = useSelector((s) => s.progress);
+  const season = useSelector((s) => s.progress.season);
   const meId = useSelector((s) => s.auth.user && s.auth.user.id);
   const myClanId = useSelector((s) => s.users.me && s.users.me.clan && s.users.me.clan.id);
   const [view, setView] = useState('users');
-  const [loading, setLoading] = useState(false);
+  const [by, setBy] = useState('season');
+  const [period, setPeriod] = useState('all');
 
   useEffect(() => { dispatch(fetchSeason()); }, [dispatch]);
-  useEffect(() => {
-    setLoading(true);
-    const p = view === 'users' ? dispatch(fetchUserBoard(by)) : dispatch(fetchClanBoard());
-    p.finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, view]);
-
-  const changeSort = (v) => {
-    if (v === by) return;
-    setLoading(true);
-    dispatch(fetchUserBoard(v)).finally(() => setLoading(false));
-  };
-
-  const active = season && (season.active || season.current);
-  const endsAt = active && (active.endsAt || active.endDate);
+  const changeView = (v) => { setView(v); setBy(SORTS[v] ? SORTS[v][0][0] : ''); setPeriod('all'); };
+  const { data, loading, error, reload } = useApi(pathOf(view, by, period));
+  const rows = period !== 'all' && view !== 'cities' ? (data && data.items) || [] : view === 'seasons' ? (data && data.items) || [] : Array.isArray(data) ? data : [];
+  const active = season && season.active;
 
   return (
     <div className="page-wrap max-w-[1000px] flex-grow">
       <div className="flex items-center gap-4 mb-6">
         <div className="icon-tile"><Trophy size={28} /></div>
         <div>
-          <h2 className="title-page">Reytinq <span className="text-pink">Cədvəli</span></h2>
-          <p className="text-sub mt-1">Ən güclü oyunçular və klanlar.</p>
+          <h2 className="title-page">Reytinq <span className="text-pink">cədvəli</span></h2>
+          <p className="text-sub mt-1">Hər yarış növü ayrıca sayılır: fərdi, klan, komanda və şəhər.</p>
         </div>
       </div>
 
       {active && (
         <div className="card-balance mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[13px] text-tx2">Aktiv mövsüm</p>
-            <p className="text-[22px] font-extrabold">{active.name || 'Mövsüm'}</p>
-          </div>
-          {endsAt && <span className="badge badge-warn !h-9"><CalendarClock size={14} /> Bitir: {fmtDate(endsAt)}</span>}
+          <div><p className="text-[13px] text-tx2">Aktiv mövsüm</p><p className="text-[22px] font-extrabold">Mövsüm {active.number}</p></div>
+          <span className="badge badge-warn !h-9">Başlayıb: {fmtDate(active.startedAt)}</span>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {VIEWS.map(([v, l]) => (
-          <button key={v} onClick={() => setView(v)} className={`pill ${view === v ? 'pill-on' : ''}`}>
-            {v === 'users' ? <Users size={14} className="inline mr-1.5 -mt-0.5" /> : <Shield size={14} className="inline mr-1.5 -mt-0.5" />}{l}
-          </button>
-        ))}
-        {view === 'users' && !missing.users && (
-          <span className="ml-auto flex gap-2">
-            {SORTS.map(([v, l]) => (
-              <button key={v} onClick={() => changeSort(v)} className={`pill !h-9 !text-[13px] ${by === v ? 'pill-on' : ''}`}>{l}</button>
-            ))}
-          </span>
-        )}
-        {loading && <Loader2 size={18} className="animate-spin text-tx3" />}
+      <div className="flex flex-wrap gap-2 mb-3">
+        {VIEWS.map(([v, l, Icon]) => <button key={v} onClick={() => changeView(v)} className={`pill inline-flex items-center gap-1.5 ${view === v ? 'pill-on' : ''}`}><Icon size={14} /> {l}</button>)}
       </div>
+      {view !== 'seasons' && (
+        <>
+          <div className="flex flex-wrap gap-2 mb-2">
+            {PERIODS.map(([v, l]) => <button key={v} onClick={() => setPeriod(v)} className={`pill !h-9 !text-[13px] ${period === v ? 'pill-on' : ''}`}>{l}</button>)}
+          </div>
+          {(period === 'all' || view === 'cities') && (
+            <div className="flex flex-wrap gap-2 mb-6">
+              {(SORTS[view] || []).filter(([v]) => period === 'all' || ['wins', 'points'].includes(v)).map(([v, l]) => (
+                <button key={v} onClick={() => setBy(v)} className={`pill !h-8 !text-[12px] ${by === v ? 'pill-on' : ''}`}>{l}</button>
+              ))}
+            </div>
+          )}
+          {period !== 'all' && view !== 'cities' && <p className="hint mb-6">Seçilmiş dövrdə toplanan xal (Bakı vaxtı ilə). {view === 'users' ? 'Mövsüm xalı' : view === 'clans' ? 'Klan xalı' : 'Reytinq dəyişikliyi'} üzrə.</p>}
+        </>
+      )}
 
-      {view === 'users' ? (
-        missing.users ? <Soon /> : users.length === 0 ? <div className="card text-center py-12"><Trophy size={56} className="mx-auto text-violet mb-4" /><p className="title-card">Reytinq hələ boşdur</p></div> : (
-          <div className="space-y-2.5">
-            {users.map((u, i) => {
-              const mine = String(u.id) === String(meId);
-              const score = by === 'xp' ? (u.xp ?? u.points) : (u.seasonPoints ?? u.points ?? u.xp);
-              return (
-                <div key={u.id} className={`card !p-4 flex items-center gap-3 ${mine ? 'card-glow' : ''}`}>
-                  <Place i={i} />
-                  <div className="w-11 h-11 rounded-full bg-pink border-2 border-pink2 font-bold flex items-center justify-center shrink-0">{initial(u.username)}</div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[16px] font-bold truncate">{u.username} {mine && <span className="badge badge-bad !bg-pink/15 !text-pink ml-1">Siz</span>}</p>
-                    <p className="text-[12px] text-tx3">{u.clan ? u.clan.name : 'Klansız'}{u.level ? ` · Səviyyə ${u.level}` : ''}</p>
-                  </div>
-                  <span className="text-[18px] font-extrabold text-mint">{score ?? 0}</span>
-                </div>
-              );
-            })}
-          </div>
-        )
+      {loading ? <Empty loading /> : error ? <Empty error={error} onRetry={reload} /> : rows.length === 0 ? (
+        <Empty Icon={Trophy} title="Cədvəl hələ boşdur" text={view === 'cities' ? 'Şəhər duelləri bitdikcə cədvəl dolacaq.' : 'Döyüşlərdə iştirak edin və xal toplayın.'} />
+      ) : view === 'seasons' ? (
+        <div className="space-y-2.5">
+          {rows.map((s) => (
+            <div key={s.number} className="card !p-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[16px] font-bold">Mövsüm {s.number}</p>
+              <span className="text-[13px] text-tx2">{fmtDate(s.startedAt)} – {s.endedAt ? fmtDate(s.endedAt) : '...'}</span>
+              <span className="text-[13px]">🏆 {s.champion ? s.champion.username : '—'} · 🛡️ {s.topClan ? s.topClan.name : '—'}</span>
+            </div>
+          ))}
+        </div>
       ) : (
-        missing.clans ? <Soon /> : clans.length === 0 ? <div className="card text-center py-12"><Shield size={56} className="mx-auto text-violet mb-4" /><p className="title-card">Klan reytinqi hələ boşdur</p></div> : (
-          <div className="space-y-2.5">
-            {clans.map((c, i) => {
-              const mine = myClanId && String(c.id) === String(myClanId);
-              return (
-                <div key={c.id} className={`card !p-4 flex items-center gap-3 ${mine ? 'card-glow' : ''}`}>
-                  <Place i={i} />
-                  <div className="w-11 h-11 rounded-2xl bg-violet/25 border border-violet/50 text-[#c9b6ff] font-extrabold text-[18px] flex items-center justify-center shrink-0">{(c.name || '?').charAt(0).toUpperCase()}</div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[16px] font-bold truncate">{c.name} {mine && <span className="badge badge-bad !bg-pink/15 !text-pink ml-1">Klanınız</span>}</p>
-                    <p className="text-[12px] text-tx3 inline-flex items-center gap-3">
-                      {c.leader && <span className="inline-flex items-center gap-1"><Crown size={12} className="text-warn" /> {c.leader}</span>}
-                      {c.memberCount != null && <span>{c.memberCount} üzv</span>}
-                    </p>
-                  </div>
-                  <span className="text-[18px] font-extrabold text-mint">{c.points ?? c.seasonPoints ?? c.score ?? 0}</span>
+        <div className="space-y-2.5">
+          {rows.map((r, i) => {
+            const mine = (view === 'users' && String(r.id) === String(meId)) || (view === 'clans' && String(r.id) === String(myClanId));
+            const value = period !== 'all' && view !== 'cities' ? r.points : r.value;
+            const name = r.username || r.name;
+            const link = view === 'users' ? `/users/${r.id}` : view === 'clans' ? `/klans/${r.id}` : null;
+            const inner = (
+              <>
+                <Place i={i} />
+                <Avatar name={name} url={r.avatarUrl || r.logoUrl} size={42} square={view !== 'users'} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[16px] font-bold truncate">{name} {mine && <span className="badge badge-bad !bg-pink/15 !text-pink ml-1">Siz</span>}</p>
+                  <p className="text-[12px] text-tx3 truncate">
+                    {view === 'users' && `${r.clan || 'Klansız'}${r.level ? ` · Səviyyə ${r.level}` : ''}${r.rating ? ` · ${r.rating}` : ''}`}
+                    {view === 'clans' && (r.leader ? <><Crown size={11} className="inline text-warn" /> {r.leader} · {r.memberCount} üzv</> : '')}
+                    {view === 'teams' && r.memberCount != null && `${r.memberCount} üzv · ${r.wins}Q ${r.losses}M ${r.draws}H`}
+                    {view === 'cities' && `${r.duels} duel · ${r.wins} qələbə · ${r.winRate}% · ${r.players ?? 0} oyunçu`}
+                  </p>
                 </div>
-              );
-            })}
-          </div>
-        )
+                <span className="text-[17px] font-extrabold text-mint">{fmtVal(period === 'all' ? by : 'x', value ?? 0)}</span>
+              </>
+            );
+            return (
+              <div key={r.id || r.name} className={`card !p-4 flex items-center gap-3 ${mine ? 'card-glow' : ''}`}>
+                {link ? <Link to={link} className="flex items-center gap-3 flex-1 min-w-0">{inner}</Link> : <div className="flex items-center gap-3 flex-1 min-w-0">{inner}</div>}
+                {view === 'teams' && <button onClick={() => dispatch(openModal({ name: 'challenge', props: { type: 'team', targetId: r.id, name: r.name } }))} className="btn btn-secondary btn-sm shrink-0" aria-label="Komandanı çağır"><Swords /></button>}
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );

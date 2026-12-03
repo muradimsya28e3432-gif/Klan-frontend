@@ -2,20 +2,20 @@ import { useEffect } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { connectSocket, disconnectSocket, getSocket } from '../api/socket';
 import { duelUpdated } from '../redux/duelSlice';
-import { addMessage } from '../redux/chatSlice';
+import { addMessage, messageRemoved, loadUnread, loadGroups } from '../redux/chatSlice';
 import { fetchBalance } from '../redux/walletSlice';
 import { addIncoming, fetchClans, fetchMyRequests } from '../redux/clansSlice';
 import { addFriendIncoming, fetchFriends, fetchFriendRequests } from '../redux/friendsSlice';
 import { fetchProfile } from '../redux/usersSlice';
 import { fetchProgress } from '../redux/progressSlice';
-import { battleUpdated } from '../redux/battlesSlice';
+import { battleUpdated, challengeReceived, fetchBattleIncoming, fetchMyBattles } from '../redux/battlesSlice';
+import { notificationPushed, unreadSet, fetchNotificationCounts } from '../redux/notificationsSlice';
 import { showToast } from '../redux/uiSlice';
 import { markRejectedSeen } from '../utils/seenRequests';
-import { isOn } from '../utils/notifyPrefs';
-import { winnerText } from '../utils/battle';
 import { logout } from '../redux/authSlice';
 
-// Socket bağlantısı: token olanda qoşulur, çıxışda bağlanır
+// Socket bağlantısı: token olanda qoşulur, çıxışda bağlanır.
+// Bildiriş toastları backend-in "notification:new" hadisəsindən gəlir — istifadəçinin bildiriş parametrləri SERVERDƏ nəzərə alınır.
 export default function useRealtime(token) {
   const dispatch = useDispatch();
   const store = useStore();
@@ -25,55 +25,65 @@ export default function useRealtime(token) {
     if (!token) return undefined;
     const s = connectSocket(token);
     const join = () => {
-      const id = store.getState().duel.duel?.id;
+      const st = store.getState();
+      const id = st.duel.duel?.id;
       if (id) s.emit('duel:join', id);
-      s.emit('clan:join'); // klan otağına qoşul (klan çatı üçün)
+      const cur = st.battles.current?.id;
+      if (cur) s.emit('duel:join', String(cur)); // açıq döyüş ekranı
+      s.emit('clan:join'); // klan otağı (klan çatı)
+      s.emit('group:sync'); // qrup otaqları
     };
-    s.on('connect', join); // yenidən qoşulanda da otaqlara qayıt
-    s.on('duel:update', (d) => dispatch(duelUpdated(d)));
-    s.on('duel:finished', (d) => { dispatch(duelUpdated(d)); dispatch(fetchBalance()); dispatch(fetchProgress()); });
+    s.on('connect', join);
+    dispatch(fetchNotificationCounts());
+    dispatch(loadUnread());
+    dispatch(fetchBattleIncoming());
 
+    // --- Döyüşlər (bütün növlər eyni "duel:*" hadisələri ilə yenilənir) ---
+    s.on('duel:update', (d) => { dispatch(duelUpdated(d)); dispatch(battleUpdated(d)); });
+    s.on('duel:ended', (d) => { dispatch(duelUpdated(d)); dispatch(battleUpdated(d)); });
+    s.on('duel:finished', (d) => { dispatch(duelUpdated(d)); dispatch(battleUpdated(d)); dispatch(fetchBalance()); dispatch(fetchProgress()); });
+    s.on('battle:challenge', (d) => dispatch(challengeReceived(d)));
+    ['battle:accepted', 'battle:declined', 'battle:cancelled', 'battle:started', 'battle:finished', 'battle:review'].forEach((ev) => {
+      s.on(ev, (d) => { if (d && d.id) dispatch(battleUpdated(d)); dispatch(fetchMyBattles()); dispatch(fetchBattleIncoming()); });
+    });
+
+    // --- Çat ---
     s.on('chat:message', (m) => {
-      const meId = store.getState().auth.user?.id;
-      dispatch(addMessage({ message: m, meId }));
-      // şəxsi mesaj: açıq söhbətdə deyilsə və kateqoriya açıqdırsa bildiriş
-      const openWith = store.getState().chat.target?.id;
-      if (m.type === 'private' && String(m.sender) !== String(meId) && String(openWith) !== String(m.sender) && isOn('messages')) {
-        dispatch(showToast({ type: 'success', text: `${m.senderName}: ${String(m.text).slice(0, 40)}` }));
-      }
+      dispatch(addMessage({ message: m, meId: store.getState().auth.user?.id }));
+      dispatch(loadUnread());
     });
+    s.on('chat:deleted', (d) => dispatch(messageRemoved(d)));
+    s.on('group:added', () => { dispatch(loadGroups()); s.emit('group:sync'); });
+    s.on('group:removed', () => { dispatch(loadGroups()); s.emit('group:sync'); });
 
-    // --- Döyüşlər (canlı xal tablosu) ---
-    s.on('battle:update', (b) => dispatch(battleUpdated(b)));
-    s.on('battle:finished', (b) => {
-      dispatch(battleUpdated(b));
-      dispatch(fetchProgress());
-      if (isOn('battles')) dispatch(showToast({ type: 'success', text: `${b.title || 'Döyüş'} bitdi. ${winnerText(b)}` }));
+    // --- Bildiriş mərkəzi ---
+    s.on('notification:new', ({ notification, unread }) => {
+      dispatch(notificationPushed({ notification, unread }));
+      if (!notification) return;
+      const st = store.getState();
+      // açıq olan şəxsi söhbətdən gələn mesaj üçün toast göstərmə
+      const openWith = st.chat.mode === 'private' && st.chat.target?.id;
+      if (notification.category === 'message' && openWith && String(notification.data?.userId) === String(openWith)) return;
+      dispatch(showToast({ type: notification.category === 'security' ? 'error' : 'success', text: notification.title }));
+      if (['transaction', 'gift'].includes(notification.category)) dispatch(fetchBalance());
     });
+    s.on('notification:read', ({ unread }) => dispatch(unreadSet(unread)));
 
-    // --- Klan istəkləri ---
+    // --- Klan ---
     s.on('clan:request', (r) => dispatch(addIncoming(r)));
-    s.on('clan:accepted', (d) => {
-      dispatch(fetchProfile()); dispatch(fetchClans()); dispatch(fetchMyRequests());
-      s.emit('clan:join'); // yeni klanın otağına qoşul
-      if (isOn('invites')) dispatch(showToast({ type: 'success', text: d.message }));
+    s.on('clan:accepted', () => { dispatch(fetchProfile()); dispatch(fetchClans()); dispatch(fetchMyRequests()); s.emit('clan:join'); });
+    s.on('clan:rejected', () => {
+      dispatch(fetchMyRequests()).then((r) => { if (fetchMyRequests.fulfilled.match(r)) markRejectedSeen(r.payload); });
     });
-    s.on('clan:rejected', (d) => {
-      if (isOn('invites')) dispatch(showToast({ type: 'error', text: d.message }));
-      dispatch(fetchMyRequests()).then((r) => { // bu rədd sonradan təkrar göstərilməsin
-        if (fetchMyRequests.fulfilled.match(r)) markRejectedSeen(r.payload);
-      });
-    });
+    s.on('clan:kicked', () => { dispatch(fetchProfile()); s.emit('clan:join'); });
 
     // --- Dostluq ---
-    s.on('friend:request', (r) => {
-      dispatch(addFriendIncoming(r));
-      if (isOn('invites')) dispatch(showToast({ type: 'success', text: `${r.username || 'İstifadəçi'} sizə dostluq istəyi göndərdi` }));
-    });
-    s.on('friend:accepted', (d) => {
-      dispatch(fetchFriends()); dispatch(fetchFriendRequests());
-      if (d && d.message && isOn('invites')) dispatch(showToast({ type: 'success', text: d.message }));
-    });
+    s.on('friend:request', (r) => dispatch(addFriendIncoming(r)));
+    s.on('friend:accepted', () => { dispatch(fetchFriends()); dispatch(fetchFriendRequests()); });
+
+    // --- Səviyyə / hədiyyə ---
+    s.on('level:up', () => dispatch(fetchProgress()));
+    s.on('gift:received', () => dispatch(fetchProfile()));
 
     s.on('connect_error', (e) => { if (/Giriş/.test(e.message)) dispatch(logout()); });
     return () => disconnectSocket();
